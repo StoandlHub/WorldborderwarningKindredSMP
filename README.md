@@ -12,3 +12,5 @@ By default the warning distance is only 100x100. Using the reset function will p
 The datapack will show a message that it activated upon first loading it.
 
 Converting it to a fabric mod using VoxelLabs (https://labs.hardel.io/en-us/converter) worked for me, if you want to use it as a mod.
+
+Works on vanilla 26.2. Other versions have not been tested
