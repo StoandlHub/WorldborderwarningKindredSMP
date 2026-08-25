@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "wbw",
+  "version": "${version}",
+  "name": "Border Warning",
+  "description": "Warns players when they cross a configurable soft boundary",
+  "authors": ["Kindred"],
+  "contact": {},
+  "license": "MIT",
+  "icon": "assets/wbw/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.kindred.wbw.WbwMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
