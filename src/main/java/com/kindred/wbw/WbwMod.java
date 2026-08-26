@@ -7,8 +7,10 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,23 +25,27 @@ public class WbwMod implements ModInitializer {
 
     private static WbwConfig config;
     private static Path configPath;
+    private static WbwPlayerPrefs prefs;
+    private static Path prefsPath;
 
     @Override
     public void onInitialize() {
         Path baseConfigDir = FabricLoader.getInstance().getConfigDir();
         configPath = baseConfigDir.resolve(MOD_ID).resolve("config.json");
+        prefsPath = configPath.resolveSibling("players.json");
         migrateLegacyConfig(baseConfigDir.resolve("wbw.json"), configPath);
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             config = WbwConfig.load(configPath);
-            LOGGER.info("World Border Warning loaded: boundary [{}, {}] to [{}, {}]",
-                    config.minX, config.minZ, config.maxX, config.maxZ);
+            prefs = WbwPlayerPrefs.load(prefsPath);
+            config.dimensions.forEach((dimension, bounds) -> LOGGER.info(
+                    "World Border Warning loaded: {} boundary [{}, {}] to [{}, {}]",
+                    dimension, bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ));
         });
         // save on shutdown
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
-            if (config != null) {
-                config.save(configPath);
-            }
+            saveConfig();
+            savePrefs();
         });
 
         // anti leak memory
@@ -49,7 +55,7 @@ public class WbwMod implements ModInitializer {
 
         ServerTickEvents.END_SERVER_TICK.register(this::onServerTick);
 
-        WbwCommands.register(this::getConfig, this::saveConfig);
+        WbwCommands.register(this);
     }
 
     // move a pre-existing config/wbw.json into config/wbw/config.json
@@ -74,13 +80,29 @@ public class WbwMod implements ModInitializer {
         }
     }
 
+    public WbwPlayerPrefs getPrefs() {
+        return prefs;
+    }
+
+    public void savePrefs() {
+        if (prefs != null && prefsPath != null) {
+            prefs.save(prefsPath);
+        }
+    }
+
     // read player pos
     private void onServerTick(MinecraftServer server) {
         if (config == null) return;
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            boolean inside = config.isInside(player.getX(), player.getZ());
-            boolean wasWarned = PlayerBoundaryState.isWarned(player.getUUID());
+            ResourceKey<Level> dimension = player.level().dimension();
+            WbwConfig.Bounds bounds = config.boundsFor(dimension);
+            // dimensions without a configured boundary are never warned about
+            if (bounds == null) continue;
+            if (prefs != null && !prefs.isEnabled(player.getUUID())) continue;
+
+            boolean inside = bounds.isInside(player.getX(), player.getZ());
+            boolean wasWarned = PlayerBoundaryState.isWarned(player.getUUID(), dimension);
             // crossing
             if (!inside && !wasWarned) {
                 player.sendSystemMessage(
@@ -88,13 +110,13 @@ public class WbwMod implements ModInitializer {
                                 .withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
             // back inside
                 );
-                PlayerBoundaryState.setWarned(player.getUUID(), true);
+                PlayerBoundaryState.setWarned(player.getUUID(), dimension, true);
             } else if (inside && wasWarned) {
                 player.sendSystemMessage(
                         Component.literal("You are back within the non-reset boundary")
                                 .withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD)
                 );
-                PlayerBoundaryState.setWarned(player.getUUID(), false);
+                PlayerBoundaryState.setWarned(player.getUUID(), dimension, false);
             }
         }
     }
