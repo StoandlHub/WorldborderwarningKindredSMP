@@ -12,6 +12,8 @@ import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 public class WbwMod implements ModInitializer {
@@ -24,7 +26,9 @@ public class WbwMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        configPath = FabricLoader.getInstance().getConfigDir().resolve("wbw.json");
+        Path baseConfigDir = FabricLoader.getInstance().getConfigDir();
+        configPath = baseConfigDir.resolve(MOD_ID).resolve("config.json");
+        migrateLegacyConfig(baseConfigDir.resolve("wbw.json"), configPath);
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             config = WbwConfig.load(configPath);
@@ -46,6 +50,18 @@ public class WbwMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(this::onServerTick);
 
         WbwCommands.register(this::getConfig, this::saveConfig);
+    }
+
+    // move a pre-existing config/wbw.json into config/wbw/config.json
+    private static void migrateLegacyConfig(Path legacy, Path target) {
+        if (!Files.exists(legacy) || Files.exists(target)) return;
+        try {
+            Files.createDirectories(target.getParent());
+            Files.move(legacy, target);
+            LOGGER.info("Moved config from {} to {}", legacy, target);
+        } catch (IOException e) {
+            LOGGER.warn("Failed to move config from {} to {}, using default values", legacy, target, e);
+        }
     }
 
     public WbwConfig getConfig() {
